@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Llama de Amor</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;1,300;1,400&family=Montserrat:wght@200;300&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:#080508;
+  min-height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Cormorant Garamond',serif;
+  overflow:hidden;user-select:none;cursor:default;
+}
+#bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.scene{
+  position:relative;z-index:1;
+  width:100vw;height:100vh;
+  display:flex;align-items:center;justify-content:center;
+}
+#instruccion{
+  position:absolute;top:36px;left:50%;transform:translateX(-50%);
+  color:rgba(255,255,255,0.3);
+  font-family:'Montserrat',sans-serif;font-weight:200;
+  font-size:clamp(9px,2.5vw,12px);letter-spacing:.25em;text-transform:uppercase;
+  text-align:center;white-space:nowrap;transition:opacity 1s;
+}
+#hint-swipe{
+  position:absolute;bottom:44px;left:50%;transform:translateX(-50%);
+  color:rgba(255,255,255,0.18);
+  font-family:'Montserrat',sans-serif;font-weight:200;
+  font-size:10px;letter-spacing:.2em;text-transform:uppercase;text-align:center;
+  animation:hintPulse 2s ease-in-out infinite;
+}
+@keyframes hintPulse{0%,100%{opacity:.12}50%{opacity:.35}}
+
+/* ---- Frases lado derecho ---- */
+#frases-wrap{
+  position:absolute;
+  left:calc(50% + 60px);
+  top:50%;
+  transform:translateY(-50%);
+  width:min(280px, 42vw);
+  pointer-events:none;
+}
+.frase{
+  font-style:italic;font-weight:300;
+  font-size:clamp(15px,4vw,22px);
+  color:rgba(255,200,120,0);
+  line-height:1.55;
+  position:absolute;width:100%;
+  transition:color 1.4s,opacity 1.4s,transform 1.4s;
+  opacity:0;transform:translateY(10px);
+  text-shadow:0 0 30px rgba(255,140,40,.4);
+}
+.frase.visible{color:rgba(255,200,120,.88);opacity:1;transform:translateY(0)}
+.frase.saliendo{color:rgba(255,200,120,0);opacity:0;transform:translateY(-8px)}
+
+/* ---- Zona del cerillo ---- */
+#match-zone{
+  position:relative;
+  display:flex;flex-direction:column;align-items:center;
+  width:80px;
+}
+/* Glow ambiente */
+#glow{
+  position:absolute;top:-60px;left:50%;transform:translateX(-50%);
+  width:180px;height:180px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(255,110,0,.18) 0%,transparent 70%);
+  pointer-events:none;
+  animation:glowPulse .9s ease-in-out infinite alternate;
+  opacity:0;transition:opacity .6s;
+}
+#glow.on{opacity:1}
+@keyframes glowPulse{0%{transform:translateX(-50%) scale(1)}100%{transform:translateX(-50%) scale(1.18)}}
+
+/* Fuego */
+#fire-wrap{
+  position:relative;width:70px;height:100px;
+  flex-shrink:0;
+  opacity:0;transition:opacity .4s;
+}
+#fire-wrap.on{opacity:1}
+#fire-svg{width:100%;height:100%;display:block;filter:drop-shadow(0 0 12px rgba(255,110,0,.7))}
+@keyframes f1{
+  0%,100%{d:path("M35 98 C24 78 10 62 15 38 C18 22 30 12 35 2 C40 12 52 22 55 38 C60 62 46 78 35 98Z")}
+  25%    {d:path("M35 98 C22 76 8 59 13 35 C17 19 29 10 35 0 C41 10 53 20 57 35 C62 60 48 76 35 98Z")}
+  50%    {d:path("M35 98 C26 80 12 65 18 42 C21 26 31 16 35 4 C39 16 49 26 52 42 C58 65 44 80 35 98Z")}
+  75%    {d:path("M35 98 C23 77 9 60 14 36 C18 20 30 11 35 1 C40 11 52 21 56 36 C61 61 47 77 35 98Z")}
+}
+@keyframes f2{
+  0%,100%{d:path("M35 94 C29 76 18 63 22 46 C25 34 33 26 35 16 C37 26 45 34 48 46 C52 63 41 76 35 94Z")}
+  33%    {d:path("M35 94 C28 74 16 60 21 44 C24 32 32 24 35 14 C38 24 46 33 49 44 C53 61 42 74 35 94Z")}
+  66%    {d:path("M35 94 C30 78 20 65 24 48 C27 36 34 28 35 18 C36 28 43 36 46 48 C50 65 40 78 35 94Z")}
+}
+#fl-outer{animation:f1 .85s ease-in-out infinite}
+#fl-inner{animation:f2 .65s ease-in-out infinite alternate}
+
+/* Canvas del cerillo (overlay de quema sobre el SVG) */
+#match-canvas{
+  position:absolute;
+  top:0;left:0;
+  width:100%;height:100%;
+  pointer-events:none;
+}
+#match-svg-wrap{
+  position:relative;
+  width:36px;
+  margin-top:-6px;
+  flex-shrink:0;
+}
+#match-svg-wrap svg{display:block;width:100%;}
+
+/* Pantalla final */
+#final-screen{
+  position:fixed;inset:0;background:#080508;z-index:100;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity 2s;
+}
+#final-screen.visible{opacity:1;pointer-events:all}
+#humo-svg{width:56px;height:80px;margin-bottom:36px;opacity:0;transition:opacity 1s}
+#final-screen.visible #humo-svg{opacity:.4}
+@keyframes humoRise{0%{transform:translateY(0) scaleX(1);opacity:.5}100%{transform:translateY(-55px) scaleX(1.9);opacity:0}}
+.hp{animation:humoRise 2.4s ease-out infinite}
+.hp:nth-child(2){animation-delay:.8s}
+.hp:nth-child(3){animation-delay:1.6s}
+#msg-final{
+  font-style:italic;font-weight:300;
+  font-size:clamp(22px,6.5vw,40px);
+  color:rgba(255,200,120,.92);
+  text-align:center;line-height:1.4;padding:0 28px;
+  opacity:0;transform:translateY(18px);
+  transition:opacity 2s 1s,transform 2s 1s;
+}
+#final-screen.visible #msg-final{opacity:1;transform:translateY(0)}
+#corazon{margin-top:26px;font-size:26px;color:#c0392b;opacity:0;transition:opacity 2s 2.2s}
+#final-screen.visible #corazon{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<div class="scene">
+  <div id="instruccion">Desliza rápido para encender el cerillo</div>
+
+  <!-- Frases lado derecho -->
+  <div id="frases-wrap">
+    <div class="frase" id="f0">La distancia puede separar caminos...</div>
+    <div class="frase" id="f1">Pero no puede borrar los sentimientos.</div>
+    <div class="frase" id="f2">Ni los recuerdos que guardo de ti.</div>
+  </div>
+
+  <!-- Cerillo -->
+  <div id="match-zone">
+    <div id="glow"></div>
+    <!-- Fuego SVG encima -->
+    <div id="fire-wrap">
+      <svg id="fire-svg" viewBox="0 0 70 100" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="g1" cx="50%" cy="82%" r="55%">
+            <stop offset="0%" stop-color="#fff9c4"/>
+            <stop offset="38%" stop-color="#ff9500"/>
+            <stop offset="100%" stop-color="#c0392b" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="g2" cx="50%" cy="78%" r="50%">
+            <stop offset="0%" stop-color="#fffde4"/>
+            <stop offset="48%" stop-color="#ffd000"/>
+            <stop offset="100%" stop-color="#ff6a00" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <path id="fl-outer" d="M35 98 C24 78 10 62 15 38 C18 22 30 12 35 2 C40 12 52 22 55 38 C60 62 46 78 35 98Z" fill="url(#g1)" opacity=".92"/>
+        <path id="fl-inner" d="M35 94 C29 76 18 63 22 46 C25 34 33 26 35 16 C37 26 45 34 48 46 C52 63 41 76 35 94Z" fill="url(#g2)" opacity=".96"/>
+      </svg>
+    </div>
+    <!-- Palo del cerillo: SVG con forma exacta + canvas overlay de quema -->
+    <div id="match-svg-wrap">
+      <!-- SVG base: cabeza ovoide roja + palo beige -->
+      <svg id="match-svg" viewBox="0 0 36 280" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- Gradiente lateral del palo (claro al centro, oscuro en bordes) -->
+          <linearGradient id="palGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0"    stop-color="#b8882e"/>
+            <stop offset="0.08" stop-color="#d4a84a"/>
+            <stop offset="0.22" stop-color="#f0cc7a"/>
+            <stop offset="0.5"  stop-color="#f8dfa0"/>
+            <stop offset="0.78" stop-color="#f0cc7a"/>
+            <stop offset="0.92" stop-color="#d4a84a"/>
+            <stop offset="1"    stop-color="#b8882e"/>
+          </linearGradient>
+          <!-- Gradiente radial cabeza roja -->
+          <radialGradient id="headGrad" cx="38%" cy="32%" r="62%">
+            <stop offset="0"    stop-color="#e83030"/>
+            <stop offset="0.5"  stop-color="#bf1010"/>
+            <stop offset="0.82" stop-color="#8a0808"/>
+            <stop offset="1"    stop-color="#660404"/>
+          </radialGradient>
+        </defs>
+        <!-- PALO: rectángulo con esquinas redondeadas suaves -->
+        <rect id="palo-wood" x="11" y="44" width="14" height="234" rx="3" fill="url(#palGrad)"/>
+        <!-- CABEZA: forma ovoide/gota — más ancha en el centro, estrecha abajo -->
+        <ellipse id="match-head-svg" cx="18" cy="24" rx="11" ry="22" fill="url(#headGrad)"/>
+        <!-- Brillo especular en cabeza (pequeño óvalo arriba-izq) -->
+        <ellipse id="match-shine" cx="13" cy="14" rx="4" ry="6" fill="rgba(255,200,200,0.22)"/>
+      </svg>
+      <!-- Canvas transparente encima para pintar el carbón -->
+      <canvas id="match-canvas"></canvas>
+    </div>
+  </div>
+
+  <div id="hint-swipe">↔ desliza rápido para encender</div>
+</div>
+
+<!-- Final -->
+<div id="final-screen">
+  <svg id="humo-svg" viewBox="0 0 60 80" xmlns="http://www.w3.org/2000/svg">
+    <path class="hp" d="M30 75 Q25 58 30 42 Q35 26 28 12" fill="none" stroke="#aaa" stroke-width="3" stroke-linecap="round"/>
+    <path class="hp" d="M34 75 Q41 56 36 40 Q31 24 39 9"  fill="none" stroke="#888" stroke-width="2" stroke-linecap="round"/>
+    <path class="hp" d="M26 75 Q19 55 25 38 Q31 21 21 7"  fill="none" stroke="#999" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+  <div id="msg-final">Te quiero mucho mi Roma</div>
+  <div id="corazon">♥</div>
+</div>
+
+<script>
+(function(){
+  /* ---- polyfill roundRect ---- */
+  if(!CanvasRenderingContext2D.prototype.roundRect){
+    CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+      this.beginPath();
+      this.moveTo(x+r,y);this.lineTo(x+w-r,y);this.arcTo(x+w,y,x+w,y+r,r);
+      this.lineTo(x+w,y+h-r);this.arcTo(x+w,y+h,x+w-r,y+h,r);
+      this.lineTo(x+r,y+h);this.arcTo(x,y+h,x,y+h-r,r);
+      this.lineTo(x,y+r);this.arcTo(x,y,x+r,y,r);
+      this.closePath();
+    };
+  }
+
+  /* ---- elementos ---- */
+  const bgCanvas    = document.getElementById('bg-canvas');
+  const bgCtx       = bgCanvas.getContext('2d');
+  const fireWrap    = document.getElementById('fire-wrap');
+  const glow        = document.getElementById('glow');
+  const matchCanvas = document.getElementById('match-canvas');
+  const mc          = matchCanvas.getContext('2d');
+  const instruccion = document.getElementById('instruccion');
+  const hintSwipe   = document.getElementById('hint-swipe');
+  const finalScreen = document.getElementById('final-screen');
+  const frasesEls   = [document.getElementById('f0'),document.getElementById('f1'),document.getElementById('f2')];
+  const matchZone   = document.getElementById('match-zone');
+
+  /* ---- config ---- */
+  const STICK_PX      = 280;   // altura total del palillo (igual al viewBox SVG)
+  const STICK_W       = 36;    // ancho (igual al viewBox SVG)
+  const BURN_MS       = 22000; // duración de quema (ms)
+  const FRASES_AT     = [0.05, 0.38, 0.70];
+
+  /* ---- estado ---- */
+  let encendido     = false;
+  let apagadoFinal  = false;
+  let burnStart     = null;
+  let burnRaf       = null;
+  let currentFrase  = -1;
+  let matchTilt     = 0;       // inclinación actual (deg) para efecto de raspado
+  let tiltRaf       = null;
+
+  /* ===========================
+     INICIALIZAR CANVAS PALILLO
+  =========================== */
+  const matchSvgWrap = document.getElementById('match-svg-wrap');
+  const matchHeadEl  = document.getElementById('match-head-svg');
+  const matchShineEl = document.getElementById('match-shine');
+  const palWoodEl    = document.getElementById('palo-wood');
+
+  /* El SVG tiene viewBox="0 0 36 280". Coordenadas clave:
+     - Cabeza: ellipse cx=18 cy=24 rx=11 ry=22  → de y=2 a y=46
+     - Palo:   rect x=11 y=44 w=14 h=234        → de y=44 a y=278
+     Total alto SVG: 280 unidades
+  */
+  const SVG_H    = 280;
+  const SVG_W    = 36;
+  const HEAD_TOP = 2;    // y donde empieza la cabeza
+  const STICK_TOP= 44;   // y donde empieza el palo
+  const STICK_BOT= 278;  // y donde termina
+
+  const SC = 3;
+  matchCanvas.width  = SVG_W * SC;
+  matchCanvas.height = SVG_H * SC;
+  matchCanvas.style.width  = '100%';
+  matchCanvas.style.height = '100%';
+
+  function svgToCanvas(svgY){ return (svgY / SVG_H) * matchCanvas.height; }
+
+  function dibujarPalo(burnProgress){
+    const W = matchCanvas.width;
+    const H = matchCanvas.height;
+    mc.clearRect(0,0,W,H);
+    if(burnProgress <= 0) return;
+
+    // burnedY en coordenadas SVG: el frente de quema baja desde HEAD_TOP hasta STICK_BOT
+    const burnedSVG = HEAD_TOP + burnProgress * (STICK_BOT - HEAD_TOP);
+    const burnedY   = svgToCanvas(burnedSVG);
+    const headTopY  = svgToCanvas(HEAD_TOP);
+    const stickTopY = svgToCanvas(STICK_TOP);
+    const stickBotY = svgToCanvas(STICK_BOT);
+    // centro y ancho del palo en canvas px
+    const pCx = W / 2;
+    const pW  = (14 / SVG_W) * W;   // ancho del rect del palo
+    const pL  = pCx - pW/2;
+    // cabeza: ellipse cx=18,cy=24,rx=11,ry=22
+    const hCx = (18/SVG_W)*W;
+    const hCy = svgToCanvas(24);
+    const hRx = (11/SVG_W)*W;
+    const hRy = svgToCanvas(22);
+
+    mc.save();
+    mc.globalCompositeOperation = 'source-over';
+
+    /* ── Carbón sobre cabeza ── */
+    if(burnedSVG > HEAD_TOP){
+      // Máscara: clip a la ellipse de la cabeza
+      mc.save();
+      mc.beginPath();
+      mc.ellipse(hCx, hCy, hRx, hRy, 0, 0, Math.PI*2);
+      mc.clip();
+      const headCharH = Math.min(burnedY - headTopY, hCy + hRy - headTopY);
+      mc.fillStyle = '#12100e';
+      mc.fillRect(0, headTopY, W, headCharH + 4);
+      // brillo combustión
+      if(burnedSVG < STICK_TOP + 5){
+        const glH = 18 * SC/3;
+        const gy  = mc.createLinearGradient(0, burnedY - glH, 0, burnedY + 4);
+        gy.addColorStop(0,   'rgba(200,70,0,0)');
+        gy.addColorStop(0.5, 'rgba(255,110,15,0.7)');
+        gy.addColorStop(1,   'rgba(255,200,50,0)');
+        mc.fillStyle = gy;
+        mc.fillRect(0, burnedY - glH, W, glH + 4);
+      }
+      mc.restore();
+    }
+
+    /* ── Carbón sobre palo ── */
+    if(burnedSVG > STICK_TOP){
+      mc.save();
+      // Clip al rectángulo del palo con rx=3
+      const rr = (3/SVG_W)*W;
+      mc.beginPath();
+      mc.roundRect(pL, stickTopY, pW, stickBotY - stickTopY, rr);
+      mc.clip();
+
+      const charTop = stickTopY;
+      const charH   = Math.min(burnedY, stickBotY) - charTop;
+
+      // Fondo negro carbón
+      mc.fillStyle = '#12100e';
+      mc.fillRect(pL, charTop, pW, charH);
+
+      // Textura carbón: líneas horizontales
+      for(let y = charTop; y < charTop + charH; y += SC){
+        const n = (Math.random()-.5)*8;
+        mc.fillStyle = `rgba(${38+n|0},${26+n|0},${14+n|0},${0.22+Math.random()*0.18})`;
+        mc.fillRect(pL, y, pW, SC);
+      }
+
+      // Brillo naranja del frente de combustión
+      const glH = 14 * SC/3;
+      const gy2 = mc.createLinearGradient(0, burnedY - glH, 0, burnedY + SC*2);
+      gy2.addColorStop(0,   'rgba(180,55,0,0)');
+      gy2.addColorStop(0.4, 'rgba(255,100,10,0.7)');
+      gy2.addColorStop(0.8, 'rgba(255,200,40,0.6)');
+      gy2.addColorStop(1,   'rgba(255,230,60,0)');
+      mc.fillStyle = gy2;
+      mc.fillRect(pL, burnedY - glH, pW, glH + SC*2);
+
+      mc.restore();
+    }
+
+    mc.restore();
+
+    /* Ocultar brillo de cabeza SVG cuando esté quemada */
+    if(matchShineEl) matchShineEl.style.opacity = burnProgress > 0.01 ? '0' : '1';
+    /* Cambiar color cabeza SVG a carbón */
+    if(matchHeadEl){
+      matchHeadEl.style.fill = burnProgress > 0.01 ? '#12100e' : '';
+    }
+  }
+
+  /* ===========================
+     FONDO PARTÍCULAS
+  =========================== */
+  let W,H,particles=[];
+  function resizeCanvas(){
+    W=bgCanvas.width=window.innerWidth;
+    H=bgCanvas.height=window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize',resizeCanvas);
+
+  function spawnP(){
+    return{
+      x:Math.random()*W, y:H+8,
+      vx:(Math.random()-.5)*.35,
+      vy:-(0.35+Math.random()*.55),
+      r:1+Math.random()*1.8,
+      alpha:.55+Math.random()*.4,
+      color:`hsl(${Math.random()*30+310},80%,52%)`
+    };
+  }
+  function animBg(){
+    bgCtx.clearRect(0,0,W,H);
+    if(particles.length<55&&Math.random()<.25) particles.push(spawnP());
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i];
+      p.x+=p.vx;p.y+=p.vy;p.alpha-=.003;
+      if(p.y<-10||p.alpha<=0){particles.splice(i,1);continue;}
+      bgCtx.save();bgCtx.globalAlpha=p.alpha*.45;
+      bgCtx.beginPath();bgCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      bgCtx.fillStyle=p.color;bgCtx.fill();bgCtx.restore();
+    }
+    requestAnimationFrame(animBg);
+  }
+  animBg();
+
+  /* ===========================
+     AUDIO (raspar + fuego)
+  =========================== */
+  let audioCtx = null;
+  let fireNode = null, fireGain = null;
+
+  function ensureAudio(){
+    if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+  }
+
+  function playRaspar(){
+    ensureAudio();
+    /* ruido blanco corto para efecto de raspado */
+    const dur   = 0.18;
+    const buf   = audioCtx.createBuffer(1, audioCtx.sampleRate*dur, audioCtx.sampleRate);
+    const data  = buf.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1);
+    const src   = audioCtx.createBufferSource();
+    src.buffer  = buf;
+    const filter= audioCtx.createBiquadFilter();
+    filter.type ='bandpass';filter.frequency.value=3200;filter.Q.value=1.2;
+    const g     = audioCtx.createGain();
+    g.gain.setValueAtTime(.28,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+    src.connect(filter);filter.connect(g);g.connect(audioCtx.destination);
+    src.start();src.stop(audioCtx.currentTime+dur);
+  }
+
+  function startFireSound(){
+    ensureAudio();
+    if(fireNode) return;
+    const buf  = audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1);
+    fireNode       = audioCtx.createBufferSource();
+    fireNode.buffer= buf;
+    fireNode.loop  = true;
+    const filter2  = audioCtx.createBiquadFilter();
+    filter2.type   = 'lowpass';filter2.frequency.value=600;
+    fireGain       = audioCtx.createGain();
+    fireGain.gain.setValueAtTime(.001,audioCtx.currentTime);
+    fireGain.gain.linearRampToValueAtTime(.09,audioCtx.currentTime+1.2);
+    fireNode.connect(filter2);filter2.connect(fireGain);fireGain.connect(audioCtx.destination);
+    fireNode.start();
+  }
+
+  function stopFireSound(){
+    if(!fireGain||!fireNode) return;
+    fireGain.gain.setValueAtTime(fireGain.gain.value,audioCtx.currentTime);
+    fireGain.gain.linearRampToValueAtTime(.001,audioCtx.currentTime+1.2);
+    setTimeout(()=>{try{fireNode.stop();}catch(e){}fireNode=null;fireGain=null;},1400);
+  }
+
+  function playApagado(){
+    ensureAudio();
+    /* Soplo/extinción: ruido filtrado que baja rápido + pequeño "puff" */
+    const dur = 1.0;
+    const sr  = audioCtx.sampleRate;
+    const buf = audioCtx.createBuffer(1, sr*dur, sr);
+    const d   = buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    /* pasa-banda para el "sss" de extinción */
+    const bp  = audioCtx.createBiquadFilter();
+    bp.type   = 'bandpass'; bp.frequency.value=1800; bp.Q.value=0.7;
+    /* LP suave para el "puff" grave */
+    const lp  = audioCtx.createBiquadFilter();
+    lp.type   = 'lowpass'; lp.frequency.value=400;
+    const gBp = audioCtx.createGain();
+    const gLp = audioCtx.createGain();
+    gBp.gain.setValueAtTime(0.35, audioCtx.currentTime);
+    gBp.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.55);
+    gLp.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    gLp.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.35);
+    src.connect(bp); bp.connect(gBp); gBp.connect(audioCtx.destination);
+    src.connect(lp); lp.connect(gLp); gLp.connect(audioCtx.destination);
+    src.start(); src.stop(audioCtx.currentTime+dur);
+  }
+
+  /* ===========================
+     TILT / VIBRACIÓN CERILLO
+  =========================== */
+  function animarTilt(deg){
+    matchZone.style.transform=`rotate(${deg}deg)`;
+  }
+  function sacudirCerillo(){
+    let t=0;
+    if(tiltRaf) cancelAnimationFrame(tiltRaf);
+    const frames=[6,-7,5,-4,3,-2,1,0];
+    function step(){
+      if(t>=frames.length){matchZone.style.transform='rotate(0deg)';return;}
+      animarTilt(frames[t++]);
+      tiltRaf=requestAnimationFrame(step);
+    }
+    step();
+  }
+
+  /* ===========================
+     DETECCIÓN VELOCIDAD GESTO
+  =========================== */
+  let historial=[];
+  let cooldown=false;
+  let touchStartX=null,touchStartY=null;
+  let lastMX=null,lastMY=null;
+
+  /* mousemove: detectar velocidad horizontal también */
+  document.addEventListener('mousemove',function(e){
+    if(apagadoFinal) return;
+    const t=Date.now();
+    if(lastMX!==null){
+      const dx=Math.abs(e.clientX-lastMX);
+      const dy=Math.abs(e.clientY-lastMY);
+      historial.push({d:dx+dy,t});
+      if(historial.length>10) historial.shift();
+      chequearVelocidad();
+    }
+    lastMX=e.clientX;lastMY=e.clientY;
+  });
+
+  document.addEventListener('touchstart',function(e){
+    touchStartX=e.touches[0].clientX;
+    touchStartY=e.touches[0].clientY;
+    historial=[];
+  },{passive:true});
+
+  document.addEventListener('touchmove',function(e){
+    if(apagadoFinal) return;
+    const t=Date.now();
+    const dx=Math.abs(e.touches[0].clientX-touchStartX);
+    const dy=Math.abs(e.touches[0].clientY-touchStartY);
+    historial.push({d:dx+dy,t});
+    if(historial.length>10) historial.shift();
+    chequearVelocidad();
+  },{passive:true});
+
+  function chequearVelocidad(){
+    if(cooldown||apagadoFinal) return;
+    const now=Date.now();
+    const rec=historial.filter(p=>now-p.t<120);
+    if(rec.length<2) return;
+    const totalD=rec[rec.length-1].d - rec[0].d + rec.reduce((s,p)=>s+p.d,0);
+    const dt=Math.max(rec[rec.length-1].t-rec[0].t,1);
+    const speed=totalD/dt;
+
+    if(speed>1.1){
+      /* siempre sacudir y sonar */
+      sacudirCerillo();
+      playRaspar();
+      cooldown=true;
+      setTimeout(()=>cooldown=false,300);
+      if(!encendido){
+        encender();
+      }
+    }
+  }
+
+  /* Sin apagado por click: solo se apaga cuando el cerillo se consume */
+
+  /* ===========================
+     ENCENDER
+  =========================== */
+  function encender(){
+    encendido=true;
+    fireWrap.classList.add('on');
+    glow.classList.add('on');
+    instruccion.style.opacity='0';
+    hintSwipe.style.opacity='0';
+    startFireSound();
+    burnStart=Date.now();
+    dibujarPalo(0);
+    burnRaf=requestAnimationFrame(burnLoop);
+  }
+
+  /* ===========================
+     LOOP DE QUEMA
+  =========================== */
+  function burnLoop(){
+    const progress=Math.min((Date.now()-burnStart)/BURN_MS,1);
+    /* ya no encogemos: el fuego avanza mostrando el carbón */
+    dibujarPalo(progress);
+
+    for(let i=0;i<FRASES_AT.length;i++){
+      if(progress>=FRASES_AT[i]&&currentFrase<i) mostrarFrase(i);
+    }
+    if(progress>=1){apagar();return;}
+    burnRaf=requestAnimationFrame(burnLoop);
+  }
+
+  /* ===========================
+     FRASES
+  =========================== */
+  function mostrarFrase(i){
+    currentFrase=i;
+    frasesEls.forEach((f,j)=>{
+      if(j<i){
+        f.classList.remove('visible');
+        f.classList.add('saliendo');
+        setTimeout(()=>f.classList.remove('saliendo'),1400);
+      }
+    });
+    frasesEls[i].classList.add('visible');
+  }
+
+  /* ===========================
+     APAGAR
+  =========================== */
+  function apagar(){
+    if(apagadoFinal) return;
+    apagadoFinal=true;encendido=false;
+    if(burnRaf) cancelAnimationFrame(burnRaf);
+    fireWrap.classList.remove('on');
+    glow.classList.remove('on');
+    stopFireSound();
+    playApagado();
+    frasesEls.forEach(f=>{f.classList.remove('visible');f.classList.add('saliendo');});
+    setTimeout(()=>{finalScreen.classList.add('visible');},1600);
+  }
+
+  /* dibujar palo inicial */
+  dibujarPalo(0);
+
+})();
+</script>
+</body>
+</html>
